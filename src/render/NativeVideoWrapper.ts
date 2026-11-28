@@ -8,24 +8,10 @@ import {
 } from "../types";
 import { TrackManager } from "../core/TrackManager";
 import { Logger } from "../utils/Logger";
+import { srtToVtt } from "../decode/SubtitleText";
 import { stripKaraokeGhost } from "./sanitizeVttHtml";
 
 const TAG = "NativeVideoWrapper";
-
-/**
- * SRT → WebVTT. A `<track>` element only speaks WebVTT, and the two formats
- * differ by a header and a decimal separator, so the conversion is textual.
- * (The WASM path has its own SRT parser; here the browser does the parsing and
- * only needs to be handed the dialect it knows.)
- */
-function srtToVtt(text: string): string {
-  return (
-    "WEBVTT\n\n" +
-    text
-      .replace(/\r/g, "")
-      .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")
-  );
-}
 
 export interface NativeFallbackOptions {
   autoplay?: boolean;

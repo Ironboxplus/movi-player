@@ -56,6 +56,7 @@ import {
   type StoryboardTile,
 } from "../utils/Storyboard";
 import { probeLinkBandwidth } from "../utils/bandwidthProbe";
+import { parseTextCues } from "../decode/SubtitleText";
 import { MoviVideoDecoder } from "../decode/VideoDecoder";
 import { MoviAudioDecoder } from "../decode/AudioDecoder";
 import type { PCMFrame } from "../decode/SoftwareAudioDecoder";
@@ -13561,11 +13562,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
 
       // Parse into cues
       this._externalSubCues =
-        fmt === "srt"
-          ? this.parseSRT(text)
-          : fmt === "ttml"
-            ? this.parseTTML(text)
-            : this.parseVTT(text);
+        fmt === "ttml" ? this.parseTTML(text) : parseTextCues(text);
 
       this._activeSubtitleLang = lang;
 
@@ -13585,39 +13582,6 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
       Logger.error(TAG, `Failed to load subtitle: ${track.url}`, e);
       return false;
     }
-  }
-
-  /** Parse VTT text into SubtitleCue[] */
-  private parseVTT(text: string): SubtitleCue[] {
-    const cues: SubtitleCue[] = [];
-    const blocks = text.split(/\n\n+/);
-    for (const block of blocks) {
-      const lines = block.trim().split("\n");
-      for (let i = 0; i < lines.length; i++) {
-        const match = lines[i].match(
-          /(\d{2}):(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[.,](\d{3})/,
-        );
-        if (match) {
-          const start =
-            +match[1] * 3600 + +match[2] * 60 + +match[3] + +match[4] / 1000;
-          const end =
-            +match[5] * 3600 + +match[6] * 60 + +match[7] + +match[8] / 1000;
-          const cueText = lines
-            .slice(i + 1)
-            .join("\n")
-            .trim();
-          if (cueText) cues.push({ start, end, text: cueText });
-          break;
-        }
-      }
-    }
-    return cues;
-  }
-
-  /** Parse SRT text into SubtitleCue[] */
-  private parseSRT(text: string): SubtitleCue[] {
-    // SRT has same timestamp format but with comma instead of dot — parseVTT handles both
-    return this.parseVTT(text);
   }
 
   /**
