@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1-openlist.7] - 2026-11-29
+
+### Fixed
+- A subtitle file with CRLF line ends (what most SRT editors write, usually with a UTF-8 BOM) showed only its first cue, with the rest of the file as that cue's text. External VTT/SRT is now read by the WebVTT §6.1 line rules: CRLF, LF and CR all end a line, a leading BOM is dropped, NULL becomes U+FFFD. The same applies to SRT handed to the native player (a CR-only file used to collapse into one line) and to the WebVTT segments of an HLS subtitle rendition.
+
 ## [0.4.1-openlist.6] - 2026-11-11
 
 ### Fixed
