@@ -8,12 +8,30 @@
 import type { SubtitleCue } from "../types";
 
 /**
+ * The text as a WebVTT parser sees it (W3C WebVTT §6.1 "WebVTT file parsing"):
+ * the UTF-8 decode drops a leading U+FEFF BOM, then the first step of the
+ * parser algorithm replaces each NULL by U+FFFD, each CRLF by LF and each
+ * remaining CR by LF. A line terminator is any of the three (§4.1), and the
+ * readers here all split on LF: a CRLF file, which is what most SRT editors
+ * write, never matched the blank line between cues, parsed as one block and
+ * showed its first cue with the rest of the file as that cue's text. fetch's
+ * text() has already dropped the BOM; a string that came another way may not
+ * have. SRT has no spec of its own and is read by the same rules.
+ */
+export function normalizeSubtitleText(text: string): string {
+  return text
+    .replace(/^\uFEFF/, "")
+    .replace(/\0/g, "\uFFFD")
+    .replace(/\r\n?/g, "\n");
+}
+
+/**
  * WebVTT or SRT text into cues. SRT has the same timestamp format with a comma
  * instead of a dot, so one parser reads both.
  */
 export function parseTextCues(text: string): SubtitleCue[] {
   const cues: SubtitleCue[] = [];
-  const blocks = text.split(/\n\n+/);
+  const blocks = normalizeSubtitleText(text).split(/\n\n+/);
   for (const block of blocks) {
     const lines = block.trim().split("\n");
     for (let i = 0; i < lines.length; i++) {
@@ -46,8 +64,9 @@ export function parseTextCues(text: string): SubtitleCue[] {
 export function srtToVtt(text: string): string {
   return (
     "WEBVTT\n\n" +
-    text
-      .replace(/\r/g, "")
-      .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")
+    normalizeSubtitleText(text).replace(
+      /(\d{2}:\d{2}:\d{2}),(\d{3})/g,
+      "$1.$2",
+    )
   );
 }

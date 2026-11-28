@@ -14,6 +14,7 @@
  * (segmented WebVTT, concatenated by the caller).
  */
 import { Logger } from "../utils/Logger";
+import { normalizeSubtitleText } from "../decode/SubtitleText";
 
 const TAG = "HlsFallback";
 
@@ -295,10 +296,12 @@ export function buildVttFromSegments(texts: string[]): string {
   let baseline: number | null = null;
   for (const raw of texts) {
     if (!raw || !raw.includes("-->")) continue;
-    const rawOffset = vttTimestampOffset(raw);
+    // CR-only segments too, and no CR left in the blocks pushed below.
+    const text = normalizeSubtitleText(raw);
+    const rawOffset = vttTimestampOffset(text);
     if (baseline === null) baseline = rawOffset;
     const offset = rawOffset - baseline;
-    const blocks = raw.replace(/^﻿/, "").split(/\r?\n\r?\n/);
+    const blocks = text.split(/\n\n/);
     for (const block of blocks) {
       if (!block.includes("-->")) continue; // header / STYLE / NOTE / REGION
       const shifted = block.replace(

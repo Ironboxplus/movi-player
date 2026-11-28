@@ -91,6 +91,8 @@ src/
 │   ├── SoftwareVideoDecoder.ts  WASM dav1d/de265 path.
 │   ├── SoftwareAudioDecoder.ts  WASM Opus/AAC path.
 │   ├── SubtitleDecoder.ts     SRT/ASS/SSA/WebVTT/PGS parsing.
+│   ├── SubtitleText.ts        External VTT/SRT files read as text, by the
+│   │                          WebVTT §6.1 line rules (CRLF/LF/CR, BOM).
 │   └── CodecParser.ts         Extradata → WebCodecs codec string. Knows
 │                              hvcC, avcC, AV1 OBU sequence headers.
 │
