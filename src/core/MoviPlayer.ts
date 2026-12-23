@@ -12133,6 +12133,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
    * Set subtitle overlay element for HTML-based subtitle rendering
    */
   setSubtitleOverlay(overlay: HTMLElement | null): void {
+    this._subtitleOverlay = overlay;
     if (this.videoRenderer) {
       this.videoRenderer.setSubtitleOverlay(overlay);
     }
@@ -12144,10 +12145,16 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
   // The layer a host subtitle renderer draws in: a sibling just under the text
   // overlay, which the cue path shows, hides and rewrites as it likes.
   private _subtitleLayer: HTMLElement | null = null;
+  private _subtitleOverlay: HTMLElement | null = null;
+  private _subtitleLoadSeq = 0;
 
   private _mountCustomRenderer(): void {
     const renderer = this._customSubtitleRenderer;
-    const overlay = this.videoRenderer?.getSubtitleOverlay?.() ?? null;
+    const overlay =
+      this.videoRenderer?.getSubtitleOverlay?.() ??
+      this._subtitleOverlay ??
+      this._cueSink()?.getSubtitleOverlay?.() ??
+      null;
     const parent = overlay?.parentNode;
     if (!renderer?.mount || !overlay || !parent) return;
     let layer = this._subtitleLayer;
@@ -13489,11 +13496,16 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
    * Pass empty string or null to disable.
    */
   async selectSubtitleLang(lang: string | null): Promise<boolean> {
-    // Disable current external subtitles
-    this.stopExternalSubtitles();
-    // An external ASS file may be what the host renderer was showing; whatever
-    // is picked now replaces it (an in-band ASS track reconfigures it itself).
-    this._releaseCustomRenderer();
+    const seq = ++this._subtitleLoadSeq;
+    const reloadingSame = !!lang && this._activeSubtitleLang === lang;
+    // Disable current external subtitles unless we are seamlessly refreshing
+    // the same active track (e.g. a growing extracted subtitle file).
+    if (!reloadingSame) {
+      this.stopExternalSubtitles();
+      // An external ASS file may be what the host renderer was showing; whatever
+      // is picked now replaces it (an in-band ASS track reconfigures it itself).
+      this._releaseCustomRenderer();
+    }
 
     if (!lang) {
       this._activeSubtitleLang = "";
@@ -13512,6 +13524,8 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
     // still arriving.
     const generated = this._generatedSubCues.get(lang);
     if (generated) {
+      this.stopExternalSubtitles();
+      this._releaseCustomRenderer();
       this._cueSink()?.setSubtitleFormat("vtt");
       this._externalSubCues = generated;
       this._activeSubtitleLang = lang;
@@ -13526,6 +13540,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
       const res = await fetch(track.url, { signal: this.lifetimeSignal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
+      if (seq !== this._subtitleLoadSeq) return false;
 
       // Detect format
       const fmt =
@@ -13543,15 +13558,22 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
         (fmt === "ass" || /\.(ass|ssa)(\?|#|$)/i.test(track.url)) &&
         ass?.loadExternal
       ) {
+        this.stopExternalSubtitles();
         this._cueSink()?.setSubtitleCues([]);
         this._externalSubCues = [];
         this._activeSubtitleLang = lang;
         // Muxed subtitles off, without the renderer release that does.
         this.trackManager.selectSubtitleTrack(null);
         await ass.loadExternal(text, undefined);
+        if (seq !== this._subtitleLoadSeq) return false;
         Logger.info(TAG, `ASS subtitle loaded: ${track.label}`);
         this.emit("subtitleTrackChange" as any, { lang, label: track.label });
         return true;
+      }
+
+      if (reloadingSame) {
+        this.stopExternalSubtitles();
+        this._releaseCustomRenderer();
       }
 
       // Tell the renderer which format we're using so it can toggle the
@@ -13764,7 +13786,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
     // source change, so destroying it here would kill it mid-swap).
     // Handing over or back: drop the internal decoder's cues so the two paths
     // never draw at once.
-    this.videoRenderer?.setSubtitleCues([]);
+    this._cueSink()?.setSubtitleCues([]);
     if (renderer) {
       this._mountCustomRenderer();
       try {
@@ -13862,9 +13884,15 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
       const r = this._customSubtitleRenderer;
       if (!r) return;
       const vt = this.trackManager.getActiveVideoTrack();
+      const time = this.streamWrapper
+        ? this.streamWrapper.getCurrentTime()
+        : this.clock.getTime();
+      const videoEl = this.streamWrapper?.getVideoElement?.();
+      const width = vt?.width || videoEl?.videoWidth || 0;
+      const height = vt?.height || videoEl?.videoHeight || 0;
       // Raw media time — the renderer applies its own offset via setDelay().
       try {
-        void r.render(this.clock.getTime(), vt?.width || 0, vt?.height || 0);
+        void r.render(time, width, height);
       } catch {
         /* a renderer hiccup shouldn't kill the loop */
       }
@@ -16233,14 +16261,18 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
       this._switchTraceTimer = null;
     }
 
-    // Stop driving a host subtitle renderer, but DON'T destroy it — the renderer
-    // is owned by whoever registered it (the element re-applies it to the fresh
-    // player after a source change, so destroying it here would kill it mid-swap).
-    // The registrar owns destroy(): the element does it on disconnect / on swap.
+    // Stop driving a host subtitle renderer, release its current track so the
+    // next source never inherits stale subtitles, and DON'T destroy it — the
+    // renderer is owned by whoever registered it (the element re-applies it to
+    // the fresh player after a source change, so destroying it here would kill
+    // it mid-swap). The registrar owns destroy(): the element does it on
+    // disconnect / on swap.
     this._stopSubtitleRenderLoop();
+    this._releaseCustomRenderer();
     this._customSubtitleRenderer = null;
     this._subtitleLayer?.remove();
     this._subtitleLayer = null;
+    this._subtitleOverlay = null;
 
     // Cancel a pending deferred preview warm-up.
     if (this._previewWarmTimer) {

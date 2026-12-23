@@ -318,6 +318,8 @@ export interface MoviPlayerAttributes {
    * and blame a connection that doesn't exist. Decode notices stay.
    */
   nolinkwarning?: boolean | "";
+  lang?: string;
+  locale?: string;
   /** Override the video frame rate (0 = use the source's own). */
   fps?: number | string;
   /** Force software decoding (FFmpeg WASM) instead of WebCodecs. `auto` (default) picks per source. */

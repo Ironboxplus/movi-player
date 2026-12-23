@@ -1388,6 +1388,32 @@ it on also cancels a probe already in flight.
 
 ---
 
+#### `lang`
+
+Language tag for the player's built-in controls, menus, tooltips, OSD notices,
+settings panel, shortcuts sheet, and stats labels. Defaults to `"en"`. Any
+Chinese tag (`"zh"`, `"zh-CN"`, `"zh-TW"`, etc.) switches the player UI to
+Simplified Chinese while leaving video captions, subtitle filenames, and media
+titles untouched.
+
+```html
+<movi-player src="video.mkv" controls lang="zh-CN"></movi-player>
+```
+
+---
+
+#### `locale`
+
+Alias of [`lang`](#lang) for setting the player's built-in UI language (takes
+precedence over `lang` when both are present; also exposed as the `locale`
+property).
+
+```html
+<movi-player src="video.mkv" controls locale="zh-CN"></movi-player>
+```
+
+---
+
 #### `resume`
 
 Saves playback position to localStorage and shows a resume dialog on reload.

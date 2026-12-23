@@ -76,6 +76,12 @@ import {
   type JassubHost,
 } from "./JassubRenderer";
 import {
+  localizeNode,
+  normalizeLocale,
+  translateText,
+  type MoviLocale,
+} from "./i18n";
+import {
   linkSeedBps,
   loadPersistedLinkBps,
   persistLinkBps,
@@ -1377,6 +1383,64 @@ export class MoviElement extends HTMLElement {
   // The pending opening poster, if one is waiting out `posterdelay`. Cleared
   // when the frame beats it — see hidePoster.
   private _posterDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  // UI language for built-in controls/menus/OSDs ("en" default, "zh-CN" for Chinese).
+  private _locale: MoviLocale = "en";
+  private _i18nObserver: MutationObserver | null = null;
+  private _localizing = false;
+
+  get locale(): MoviLocale {
+    return this._locale;
+  }
+
+  set locale(value: string) {
+    this._applyLocale(value);
+  }
+
+  private _applyLocale(raw: string | null): void {
+    const next = normalizeLocale(raw);
+    if (next === this._locale && (next === "en" || this._i18nObserver)) {
+      return;
+    }
+    this._locale = next;
+    const sr = this.shadowRoot;
+    if (!sr) return;
+    this._localizing = true;
+    try {
+      localizeNode(sr, next);
+    } finally {
+      this._localizing = false;
+    }
+    if (next === "en") {
+      this._i18nObserver?.disconnect();
+      this._i18nObserver = null;
+      return;
+    }
+    if (!this._i18nObserver && typeof MutationObserver !== "undefined") {
+      this._i18nObserver = new MutationObserver((records) => {
+        if (this._localizing || this._locale === "en") return;
+        this._localizing = true;
+        try {
+          for (const rec of records) {
+            if (rec.type === "childList") {
+              for (const n of rec.addedNodes) localizeNode(n, this._locale);
+            } else {
+              localizeNode(rec.target, this._locale);
+            }
+          }
+        } finally {
+          this._localizing = false;
+        }
+      });
+      this._i18nObserver.observe(sr, {
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["aria-label", "title", "placeholder"],
+        subtree: true,
+      });
+    }
+  }
+
   // Host-supplied pluggable subtitle renderer (e.g. jassub/libass). Stored so it
   // survives a source change: re-applied to each fresh player instance.
   private _subtitleRenderer: SubtitleRenderer | null = null;
@@ -2519,6 +2583,8 @@ export class MoviElement extends HTMLElement {
       "shuffle",
       "smoothwarning",
       "nolinkwarning",
+      "lang",
+      "locale",
     ];
   }
 
@@ -4013,7 +4079,7 @@ export class MoviElement extends HTMLElement {
       this.hideControlTip();
       return;
     }
-    if (text) text.textContent = info.text;
+    if (text) text.textContent = translateText(info.text, this._locale);
     if (key) key.textContent = info.key;
     this.controlTipFor = btn;
     tip.classList.add("movi-btn-tip-on");
@@ -11008,6 +11074,9 @@ export class MoviElement extends HTMLElement {
     if (p) {
       for (const t of change.removed) p.removeSubtitleTrack(t.lang);
       for (const t of change.added) p.addSubtitleTrack(this._playerSubtitleEntry(t));
+      if (!this._subsRestored && change.added.length > 0) {
+        this.applyPersistedTracks();
+      }
       this.updateSubtitleTrackMenu();
     }
     for (const e of trackEvents(change)) {
@@ -13821,7 +13890,7 @@ export class MoviElement extends HTMLElement {
     if (!osdContainer || !osdIcon || !osdText) return;
 
     osdIcon.innerHTML = icon;
-    osdText.textContent = text;
+    osdText.textContent = translateText(text, this._locale);
 
     // Clear existing timeout
     if (this.osdTimeout) {
@@ -29287,6 +29356,7 @@ export class MoviElement extends HTMLElement {
       this.getAttribute("smoothwarning"),
     );
     this._noLinkWarning = this.hasAttribute("nolinkwarning");
+    this._applyLocale(this.getAttribute("locale") ?? this.getAttribute("lang"));
     this._muted = this.hasAttribute("muted");
     this._playsinline = this.hasAttribute("playsinline");
     this._preload =
@@ -29713,6 +29783,8 @@ export class MoviElement extends HTMLElement {
     this._sourceObserver = null;
     this._trackObserver?.disconnect();
     this._trackObserver = null;
+    this._i18nObserver?.disconnect();
+    this._i18nObserver = null;
 
     // If removed while in the iOS pseudo-fullscreen fallback, restore the page
     // scroll we locked and drop the resize listeners (setPseudoFullscreen(false)
@@ -29846,6 +29918,12 @@ export class MoviElement extends HTMLElement {
     // switch, because several cases below return early.
     this.notePersistedAttribute(name, newValue);
     switch (name) {
+      case "lang":
+      case "locale":
+        this._applyLocale(
+          this.getAttribute("locale") ?? this.getAttribute("lang"),
+        );
+        break;
       case "wasmurl":
         // Also handled here, not just in connectedCallback: a framework wrapper
         // (React/Vue) reflects its props in a post-mount effect, so the

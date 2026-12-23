@@ -82,7 +82,7 @@ function make(fallback?: { family: string; url: string }) {
     () => canvas as unknown as HTMLCanvasElement,
   );
   r.mount(container as unknown as HTMLElement);
-  return { r, container, inst: () => FakeJassub.instances[0] };
+  return { r, container, canvas, inst: () => FakeJassub.instances[0] };
 }
 
 describe("JassubRenderer", () => {
@@ -235,5 +235,16 @@ describe("JassubRenderer", () => {
     await r.configure(track("ass"), HEADER, []);
     r.clear();
     expect(inst().calls).not.toContain("freeTrack");
+  });
+
+  it("hides its canvas on release() and restores it on show() so stale frames never linger across episodes", async () => {
+    const { r, canvas } = make();
+    await r.loadExternal("[Script Info]\n[Events]\nDialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,Ep1\n");
+    expect((canvas.style as any).display).not.toBe("none");
+    r.release();
+    expect((canvas.style as any).display).toBe("none");
+    await r.loadExternal("[Script Info]\n[Events]\nDialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,Ep2\n");
+    expect((canvas.style as any).display).toBe("");
+    await r.destroy().catch(() => {});
   });
 });

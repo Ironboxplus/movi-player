@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1-openlist.8] - 2026-12-23
+
+### Added
+- Built-in Simplified Chinese UI localization via `lang="zh-CN"` / `locale="zh-CN"` attribute and `locale` property on `<movi-player>`.
+
+### Fixed
+- Custom ASS/SSA subtitle renderer (`JassubRenderer`) now reads playback time and video dimensions from `streamWrapper` during HLS/DASH playback (e.g. 115 1080P transcode), instead of staying stuck at `clock.getTime() === 0`.
+- `MoviPlayer.destroy()` now releases the shared custom subtitle renderer and `JassubRenderer.release()` hides its canvas until the next track is shown, preventing the previous episode's ASS subtitles from carrying over misaligned onto the next episode.
+- Asynchronous `<track>` additions now restore persisted subtitle selection on the newly opened video, and overlapping `selectSubtitleLang` refreshes are sequence-guarded.
+
 ## [0.4.1-openlist.7] - 2026-11-29
 
 ### Fixed

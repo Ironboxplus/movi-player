@@ -181,6 +181,9 @@ export class JassubRenderer implements SubtitleRenderer {
   /** What was showing is no longer this renderer's: draw nothing. */
   release(): void {
     this.active = false;
+    if (this.canvas) {
+      this.canvas.style.display = "none";
+    }
     void this.enqueue(async () => {
       if (this.instance && !this.active)
         await this.instance.renderer.freeTrack();
@@ -232,6 +235,9 @@ export class JassubRenderer implements SubtitleRenderer {
       await inst.renderer.setTrack(script);
     }
     inst.timeOffset = this.timeOffset();
+    if (this.canvas) {
+      this.canvas.style.display = "";
+    }
     this.active = true;
   }
 
