@@ -11669,6 +11669,9 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
    * Select subtitle track
    */
   async selectSubtitleTrack(trackId: number | null): Promise<boolean> {
+    if (trackId !== null) {
+      this._subtitleLoadSeq++;
+    }
     Logger.info(TAG, `selectSubtitleTrack called: trackId=${trackId}`);
     const result = this.trackManager.selectSubtitleTrack(trackId);
     Logger.debug(TAG, `TrackManager.selectSubtitleTrack returned: ${result}`);
@@ -13460,8 +13463,10 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
    */
   removeSubtitleTrack(lang: string): boolean {
     if (!this._subtitleTracks.some((t) => t.lang === lang)) return false;
+    this._subtitleLoadSeq++;
     if (this._activeSubtitleLang === lang) {
       this.stopExternalSubtitles();
+      this._releaseCustomRenderer();
       this._externalSubCues = [];
       this._activeSubtitleLang = "";
       this._cueSink()?.clearSubtitles();
@@ -13496,6 +13501,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
    * Pass empty string or null to disable.
    */
   async selectSubtitleLang(lang: string | null): Promise<boolean> {
+    if (this._destroyed) return false;
     const seq = ++this._subtitleLoadSeq;
     const reloadingSame = !!lang && this._activeSubtitleLang === lang;
     // Disable current external subtitles unless we are seamlessly refreshing
@@ -13540,7 +13546,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
       const res = await fetch(track.url, { signal: this.lifetimeSignal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
-      if (seq !== this._subtitleLoadSeq) return false;
+      if (this._destroyed || seq !== this._subtitleLoadSeq) return false;
 
       // Detect format
       const fmt =
@@ -13565,7 +13571,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
         // Muxed subtitles off, without the renderer release that does.
         this.trackManager.selectSubtitleTrack(null);
         await ass.loadExternal(text, undefined);
-        if (seq !== this._subtitleLoadSeq) return false;
+        if (this._destroyed || seq !== this._subtitleLoadSeq) return false;
         Logger.info(TAG, `ASS subtitle loaded: ${track.label}`);
         this.emit("subtitleTrackChange" as any, { lang, label: track.label });
         return true;
@@ -16267,6 +16273,7 @@ export class MoviPlayer extends EventEmitter<PlayerEventMap> {
     // the fresh player after a source change, so destroying it here would kill
     // it mid-swap). The registrar owns destroy(): the element does it on
     // disconnect / on swap.
+    this._subtitleLoadSeq++;
     this._stopSubtitleRenderLoop();
     this._releaseCustomRenderer();
     this._customSubtitleRenderer = null;

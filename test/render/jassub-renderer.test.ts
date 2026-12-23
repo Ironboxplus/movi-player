@@ -247,4 +247,36 @@ describe("JassubRenderer", () => {
     expect((canvas.style as any).display).toBe("");
     await r.destroy().catch(() => {});
   });
+
+  it("stays hidden and runs freeTrack when release() races an in-flight loadExternal() create", async () => {
+    FakeJassub.instances.length = 0;
+    let resolveLoad!: (mod: { default: typeof FakeJassub }) => void;
+    const container = { clientWidth: 800, clientHeight: 450, appendChild: vi.fn() };
+    const canvas = { style: {} as Record<string, string>, setAttribute: vi.fn(), remove: vi.fn(), parentElement: container };
+    const r = new JassubRenderer(
+      {
+        load: () =>
+          new Promise((resolve) => {
+            resolveLoad = resolve;
+          }),
+      },
+      undefined,
+      () => canvas as unknown as HTMLCanvasElement,
+    );
+    r.mount(container as unknown as HTMLElement);
+
+    const pendingShow = r.loadExternal("[Script Info]\n[Events]\nDialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,Ep1\n");
+    // Let the queued chain step invoke host.load() before episode-switch release().
+    await Promise.resolve();
+    r.release();
+    resolveLoad({ default: FakeJassub });
+    await pendingShow;
+    await settle();
+
+    expect(canvas.style.display).toBe("none");
+    expect(FakeJassub.instances[0].calls).toContain("freeTrack");
+    r.render(2, 1920, 1080);
+    expect(FakeJassub.instances[0].renders).toEqual([]);
+    await r.destroy().catch(() => {});
+  });
 });

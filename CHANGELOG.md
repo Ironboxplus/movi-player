@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1-openlist.9] - 2026-12-23
+
+### Fixed
+- Guarded `JassubRenderer.show()` with a monotonic generation counter so `release()` racing an in-flight `create()`/`setTrack()` keeps the canvas hidden and allows `freeTrack()` to execute.
+- Incremented `MoviPlayer._subtitleLoadSeq` in `destroy()`, `selectSubtitleTrack()`, and `removeSubtitleTrack()` (and released custom renderer on active track removal) so superseded/post-destroy external subtitle fetches never resurrect timers or events.
+- Preserved programmatic `el.locale` across `connectedCallback()` and fell back from empty `locale=""` to `lang`.
+
 ## [0.4.1-openlist.8] - 2026-12-23
 
 ### Added

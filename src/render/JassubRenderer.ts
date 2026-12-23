@@ -75,6 +75,9 @@ export class JassubRenderer implements SubtitleRenderer {
   private instance: JassubInstance | null = null;
   private creating: Promise<JassubInstance> | null = null;
   private active = false;
+  // Monotonic generation bumped on every configure/loadExternal/release so an
+  // in-flight show() aborted by release() cannot reactivate or unhide the canvas.
+  private gen = 0;
   private delay = 0;
   private fontSource: FontSource | null = null;
   private asked = new Set<string>();
@@ -114,16 +117,18 @@ export class JassubRenderer implements SubtitleRenderer {
     fonts?: Uint8Array[],
   ): Promise<void> {
     const header = extradata ? this.decoder.decode(extradata) : "";
+    const gen = ++this.gen;
     this.asked.clear();
     await this.enqueue(async () => {
-      await this.show(header, fonts);
+      await this.show(header, fonts, gen);
     });
   }
 
   async loadExternal(content: string, fonts?: Uint8Array[]): Promise<void> {
+    const gen = ++this.gen;
     this.asked.clear();
     await this.enqueue(async () => {
-      await this.show(content, fonts);
+      await this.show(content, fonts, gen);
     });
   }
 
@@ -180,6 +185,7 @@ export class JassubRenderer implements SubtitleRenderer {
 
   /** What was showing is no longer this renderer's: draw nothing. */
   release(): void {
+    this.gen++;
     this.active = false;
     if (this.canvas) {
       this.canvas.style.display = "none";
@@ -222,17 +228,29 @@ export class JassubRenderer implements SubtitleRenderer {
   }
 
   /** Make `script` the track libass shows, with `fonts` registered first. */
-  private async show(script: string, fonts?: Uint8Array[]): Promise<void> {
-    if (this.destroyed) return;
+  private async show(
+    script: string,
+    fonts: Uint8Array[] | undefined,
+    gen: number,
+  ): Promise<void> {
+    if (this.destroyed || gen !== this.gen) return;
     let inst = this.instance;
     if (!inst) {
       // A new instance takes the script and the fonts in its constructor.
       inst = await this.create(script, fonts ?? []);
       if (this.destroyed) return;
       this.instance = inst;
+      if (gen !== this.gen) {
+        if (this.canvas) this.canvas.style.display = "none";
+        return;
+      }
     } else {
-      if (fonts?.length) await inst.renderer.addFonts(fonts);
+      if (fonts?.length) {
+        await inst.renderer.addFonts(fonts);
+        if (this.destroyed || gen !== this.gen) return;
+      }
       await inst.renderer.setTrack(script);
+      if (this.destroyed || gen !== this.gen) return;
     }
     inst.timeOffset = this.timeOffset();
     if (this.canvas) {

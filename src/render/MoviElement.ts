@@ -29356,7 +29356,8 @@ export class MoviElement extends HTMLElement {
       this.getAttribute("smoothwarning"),
     );
     this._noLinkWarning = this.hasAttribute("nolinkwarning");
-    this._applyLocale(this.getAttribute("locale") ?? this.getAttribute("lang"));
+    const localeAttr = this.getAttribute("locale") || this.getAttribute("lang");
+    this._applyLocale(localeAttr || this._locale);
     this._muted = this.hasAttribute("muted");
     this._playsinline = this.hasAttribute("playsinline");
     this._preload =
@@ -29921,7 +29922,7 @@ export class MoviElement extends HTMLElement {
       case "lang":
       case "locale":
         this._applyLocale(
-          this.getAttribute("locale") ?? this.getAttribute("lang"),
+          this.getAttribute("locale") || this.getAttribute("lang"),
         );
         break;
       case "wasmurl":
