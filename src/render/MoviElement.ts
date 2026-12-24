@@ -10820,7 +10820,14 @@ export class MoviElement extends HTMLElement {
       queueMicrotask(() => {
         this._sourceSwapQueued = false;
         const next = this._sourceChildrenSignature();
-        if (!next || next === this._sourceSignature) {
+        if (!next) {
+          // All <source> children left (e.g. switched to plain src): clear the
+          // remembered signature so re-declaring the same <source> list reloads.
+          this._sourceSignature = "";
+          this._syncChildTracks();
+          return;
+        }
+        if (next === this._sourceSignature) {
           // The sources stand: a <track> may still have come or gone.
           this._syncChildTracks();
           return;
@@ -30191,6 +30198,15 @@ export class MoviElement extends HTMLElement {
           // source outright.
           const isRebuild =
             this._qualitySwitchInProgress || this._fullRecreateInFlight;
+          if (!isRebuild && newValue) {
+            // An explicit external `src` write supersedes any prior <source>
+            // ladder so _trySiblingSource() can never fall back to the outgoing
+            // video's streams and the quality menu drops stale rungs.
+            this._childSourceUrls = [];
+            this._childSourceIndex = -1;
+            this._videoQualities = [];
+            this._sourceSignature = "";
+          }
 
           // Show/hide empty state indicator based on src
           if (this.emptyStateIndicator) {
@@ -39644,6 +39660,12 @@ export class MoviElement extends HTMLElement {
 
     // Switching to a URL/File source supersedes any custom adapter.
     this._sourceAdapter = null;
+    if (!this._qualitySwitchInProgress && !this._fullRecreateInFlight) {
+      this._childSourceUrls = [];
+      this._childSourceIndex = -1;
+      this._videoQualities = [];
+      this._sourceSignature = "";
+    }
 
     this.announceLoadStart(value instanceof File ? value.name : value);
 

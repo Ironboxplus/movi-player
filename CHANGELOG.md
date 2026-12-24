@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1-openlist.10] - 2026-12-24
+
+### Fixed
+- Cleared stale `<source>` ladder state (`_childSourceUrls`, `_childSourceIndex`, `_videoQualities`, `_sourceSignature`) on explicit external `src` writes (attribute and property) and reset `_sourceSignature` when all `<source>` children are removed, preventing `_trySiblingSource()` from replaying the previous episode's transcoded stream when the new episode switches to a plain `src` URL.
+
 ## [0.4.1-openlist.9] - 2026-12-23
 
 ### Fixed
